@@ -6,6 +6,7 @@ import { EmptyState } from './components/EmptyState'
 import { SiteEditor } from './components/SiteEditor'
 import type { SiteInput, TravelSite } from './types'
 import { formatDate } from './utils/date'
+import { deleteDraft } from './utils/draft'
 
 const starPositions = [
   { left: '18%', top: '24%' },
@@ -56,6 +57,11 @@ export default function App() {
         const saved = await createSite(input)
         setSites((previous) => [saved, ...previous])
         setSelected(saved)
+        try {
+          await deleteDraft()
+        } catch {
+          window.alert('站点已保存，但本机草稿删除失败；下次添加站点时请手动删除草稿。')
+        }
       } else if (editing) {
         const saved = await updateSite(editing.id, input)
         setSites((previous) =>

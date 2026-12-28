@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ImagePlus, Plus, X } from 'lucide-react'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
@@ -9,6 +9,7 @@ import { zhCN } from 'date-fns/locale'
 import type { SiteInput, TravelSite } from '../types'
 import { parseVisitedDate } from '../utils/date'
 import { fileToDataUrl } from '../utils/photo'
+import { deleteDraft, readDraft, writeDraft } from '../utils/draft'
 
 const emptySite: SiteInput = {
   title: '',
@@ -42,7 +43,60 @@ export function SiteEditor({
   )
   const [photoUrl, setPhotoUrl] = useState('')
   const [saving, setSaving] = useState(false)
+  const [loadingDraft, setLoadingDraft] = useState(!value)
+  const [hasDraft, setHasDraft] = useState(false)
+  const [draftStatus, setDraftStatus] = useState('')
+  const [readingPhotos, setReadingPhotos] = useState(false)
+  const draftQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const draftEnabled = useRef(true)
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (value) return
+    let active = true
+    readDraft().then((draft) => {
+      if (!active) return
+      if (draft) {
+        setForm(draft.form)
+        setPhotoUrl(draft.photoUrl || '')
+        setHasDraft(true)
+        setDraftStatus('已恢复本机草稿')
+      }
+    }).catch(() => {
+      if (active) {
+        draftEnabled.current = false
+        setDraftStatus('草稿读取失败，自动保存不可用，请检查浏览器存储设置')
+      }
+    }).finally(() => {
+      if (active) setLoadingDraft(false)
+    })
+    return () => { active = false }
+  }, [value])
+
+  useEffect(() => {
+    if (value || loadingDraft || !draftEnabled.current) return
+    if (!hasDraft && !form.title && !form.location && !form.description && !form.photos.length && !photoUrl) return
+    setDraftStatus('正在保存草稿…')
+    draftQueue.current = draftQueue.current.catch(() => {}).then(() => writeDraft({ form, photoUrl }))
+    draftQueue.current.then(() => {
+      if (draftEnabled.current) { setHasDraft(true); setDraftStatus('草稿已保存到本机') }
+    }).catch(() => {
+      if (draftEnabled.current) setDraftStatus('草稿保存失败，请检查浏览器存储空间或设置')
+    })
+  }, [form, photoUrl, value, loadingDraft, hasDraft])
+
+  async function discardDraft() {
+    if (!window.confirm('确定删除这份草稿吗？')) return
+    draftEnabled.current = false
+    try {
+      await draftQueue.current.catch(() => {})
+      await deleteDraft()
+      onCancel()
+    } catch {
+      draftEnabled.current = true
+      setDraftStatus('草稿删除失败，请重试')
+    }
+  }
+
   const canSave =
     form.title.trim() &&
     form.location.trim() &&
@@ -59,6 +113,7 @@ export function SiteEditor({
   const onFiles = async (files: FileList | null) => {
     if (!files) return
     const remaining = MAX_PHOTOS - form.photos.length
+    setReadingPhotos(true)
     try {
       const photos = await Promise.all(
         Array.from(files).slice(0, remaining).map(fileToDataUrl),
@@ -71,22 +126,27 @@ export function SiteEditor({
       setError(
         uploadError instanceof Error ? uploadError.message : '图片读取失败',
       )
+    } finally {
+      setReadingPhotos(false)
     }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!canSave || saving) return
+    if (!canSave || saving || readingPhotos || loadingDraft) return
 
     setError('')
     setSaving(true)
     try {
+      draftEnabled.current = false
+      await draftQueue.current.catch(() => {})
       await onSave({
         ...form,
         title: form.title.trim(),
         location: form.location.trim(),
       })
     } catch (saveError) {
+      draftEnabled.current = true
       setError(saveError instanceof Error ? saveError.message : '保存站点失败')
     } finally {
       setSaving(false)
@@ -103,10 +163,12 @@ export function SiteEditor({
             </span>
             <h2>{value ? '编辑旅行站点' : '记录一段新旅程'}</h2>
           </div>
-          <button type="button" className="close-detail" onClick={onCancel}>
+          <button type="button" className="close-detail" onClick={onCancel} disabled={saving || readingPhotos || loadingDraft} aria-label="关闭">
             <X size={19} />
           </button>
         </div>
+        {!value && <p className="draft-status" role="status">{loadingDraft ? '正在读取草稿…' : draftStatus || '填写内容会自动保存为本机草稿'}</p>}
+        <fieldset className="editor-fields" disabled={loadingDraft || saving || readingPhotos}>
         <div className="form-grid">
           <label>
             标题
@@ -232,6 +294,7 @@ export function SiteEditor({
             </button>
           </div>
         </div>
+        </fieldset>
         <div className="modal-footer">
           <span
             className={form.photos.length >= MIN_PHOTOS ? 'valid' : 'invalid'}
@@ -246,13 +309,15 @@ export function SiteEditor({
               type="button"
               className="secondary-button"
               onClick={onCancel}
+              disabled={saving || readingPhotos || loadingDraft}
             >
               取消
             </button>
+            {!value && hasDraft && <button type="button" className="secondary-button" onClick={discardDraft} disabled={saving || readingPhotos || loadingDraft}>删除草稿</button>}
             <button
               type="submit"
               className="primary-button"
-              disabled={!canSave || saving}
+              disabled={!canSave || saving || loadingDraft || readingPhotos}
             >
               {saving ? '保存中…' : '保存站点'}
             </button>
