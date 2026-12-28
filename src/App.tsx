@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ImagePlus, MapPin, Plus, Search, Sparkles } from 'lucide-react'
 import { createSite, deleteSite, listSites, updateSite } from './api'
+import { BackgroundMusic } from './components/BackgroundMusic'
 import { DetailCard } from './components/DetailCard'
 import { EmptyState } from './components/EmptyState'
 import { SiteEditor } from './components/SiteEditor'
@@ -90,6 +91,7 @@ export default function App() {
           <span>我们去过的地方</span>
         </div>
         <div className="top-actions">
+          <BackgroundMusic />
           <div className="search-box">
             <Search size={16} />
             <input
