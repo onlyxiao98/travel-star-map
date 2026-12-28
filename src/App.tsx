@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Compass, Edit3, ImagePlus, MapPin, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
+import { DatePicker } from '@mui/x-date-pickers/DatePicker'
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
+import { format, isValid, parseISO } from 'date-fns'
+import { zhCN } from 'date-fns/locale'
 import { createSite, deleteSite, listSites, updateSite } from './api'
 import type { SiteInput, TravelSite } from './types'
 
 const emptySite: SiteInput = { title: '', location: '', description: '', visitedAt: new Date().toISOString().slice(0, 10), photos: [] }
+const MIN_PHOTOS = 1
+const MAX_PHOTOS = 10
 const starPositions = [
   { left: '18%', top: '24%' }, { left: '35%', top: '68%' }, { left: '54%', top: '31%' }, { left: '69%', top: '57%' }, { left: '82%', top: '22%' }, { left: '76%', top: '80%' }, { left: '27%', top: '46%' }
 ]
@@ -13,16 +20,27 @@ function formatDate(date: string) {
   return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(date))
 }
 
+function parseVisitedDate(date: string) {
+  if (!date) return null
+  const parsed = parseISO(date)
+  return isValid(parsed) ? parsed : null
+}
+
 export default function App() {
   const [sites, setSites] = useState<TravelSite[]>([])
   const [selected, setSelected] = useState<TravelSite | null>(null)
   const [editing, setEditing] = useState<TravelSite | 'new' | null>(null)
-  const [offline, setOffline] = useState(false)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
+  const [apiError, setApiError] = useState('')
 
   useEffect(() => {
-    listSites().then(result => { setSites(result.sites); setOffline(result.offline); setLoading(false) })
+    listSites()
+      .then(result => { setSites(result); setLoading(false) })
+      .catch(error => {
+        setApiError(error instanceof Error ? error.message : '无法连接 MongoDB API')
+        setLoading(false)
+      })
   }, [])
 
   const filteredSites = useMemo(() => {
@@ -31,23 +49,31 @@ export default function App() {
   }, [sites, query])
 
   async function handleSave(input: SiteInput) {
-    if (editing === 'new') {
-      const saved = await createSite(input)
-      setSites(previous => [saved, ...previous])
-      setSelected(saved)
-    } else if (editing) {
-      const saved = await updateSite(editing.id, input)
-      setSites(previous => previous.map(site => site.id === saved.id ? saved : site))
-      setSelected(saved)
+    try {
+      if (editing === 'new') {
+        const saved = await createSite(input)
+        setSites(previous => [saved, ...previous])
+        setSelected(saved)
+      } else if (editing) {
+        const saved = await updateSite(editing.id, input)
+        setSites(previous => previous.map(site => site.id === saved.id ? saved : site))
+        setSelected(saved)
+      }
+      setEditing(null)
+    } catch (error) {
+      throw error instanceof Error ? error : new Error('保存站点失败')
     }
-    setEditing(null)
   }
 
   async function handleDelete(site: TravelSite) {
     if (!window.confirm(`确定删除“${site.title}”吗？`)) return
-    await deleteSite(site.id)
-    setSites(previous => previous.filter(item => item.id !== site.id))
-    setSelected(null)
+    try {
+      await deleteSite(site.id)
+      setSites(previous => previous.filter(item => item.id !== site.id))
+      setSelected(null)
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : '删除站点失败')
+    }
   }
 
   return (
@@ -63,7 +89,7 @@ export default function App() {
 
       <section className="hero">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="status-dot" /> 旅行记忆 · {offline ? '本地模式' : '云端同步'}</div>
+          <div className="eyebrow"><span className="status-dot" /> 旅行记忆 · {apiError ? 'MongoDB 连接失败' : '云端同步'}</div>
           <h1>把走过的路，<em>连成星河</em></h1>
           <p>每一次出发，都会在我们的宇宙里留下一颗星。</p>
         </div>
@@ -76,7 +102,8 @@ export default function App() {
           <div className="orbit orbit-one" /><div className="orbit orbit-two" />
           <div className="map-label label-top">OUR LITTLE UNIVERSE <span>✦</span></div>
           {loading && <div className="map-loading">正在读取旅行星图…</div>}
-          {!loading && filteredSites.length === 0 && <div className="map-loading">没有找到匹配的目的地</div>}
+          {!loading && apiError && <div className="map-loading map-error">MongoDB API 连接失败：{apiError}</div>}
+          {!loading && !apiError && filteredSites.length === 0 && <div className="map-loading">没有找到匹配的目的地</div>}
           {filteredSites.map((site, index) => {
             const position = starPositions[index % starPositions.length]
             return <button key={site.id} className={`star-node ${selected?.id === site.id ? 'active' : ''}`} style={position} onClick={() => setSelected(site)} aria-label={`查看${site.title}`}>
@@ -118,12 +145,41 @@ function SiteEditor({ value, onCancel, onSave }: { value: TravelSite | null; onC
   const [form, setForm] = useState<SiteInput>(value ? { title: value.title, location: value.location, description: value.description, visitedAt: value.visitedAt, photos: value.photos } : emptySite)
   const [photoUrl, setPhotoUrl] = useState('')
   const [saving, setSaving] = useState(false)
-  const canSave = form.title.trim() && form.location.trim() && form.photos.length >= 6 && form.photos.length <= 9
+  const [error, setError] = useState('')
+  const canSave = form.title.trim() && form.location.trim() && form.photos.length >= MIN_PHOTOS && form.photos.length <= MAX_PHOTOS
   const update = <K extends keyof SiteInput>(key: K, next: SiteInput[K]) => setForm(previous => ({ ...previous, [key]: next }))
-  const addPhoto = () => { if (photoUrl.trim() && form.photos.length < 9) { update('photos', [...form.photos, photoUrl.trim()]); setPhotoUrl('') } }
-  const onFiles = (files: FileList | null) => {
+  const addPhoto = () => { if (photoUrl.trim() && form.photos.length < MAX_PHOTOS) { update('photos', [...form.photos, photoUrl.trim()]); setPhotoUrl('') } }
+  const onFiles = async (files: FileList | null) => {
     if (!files) return
-    Array.from(files).slice(0, 9 - form.photos.length).forEach(file => { const reader = new FileReader(); reader.onload = () => update('photos', [...form.photos, String(reader.result)]); reader.readAsDataURL(file) })
+    const remaining = MAX_PHOTOS - form.photos.length
+    try {
+      const photos = await Promise.all(Array.from(files).slice(0, remaining).map(fileToDataUrl))
+      setForm(previous => ({ ...previous, photos: [...previous.photos, ...photos].slice(0, MAX_PHOTOS) }))
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : '图片读取失败')
+    }
   }
-  return <div className="modal-backdrop"><form className="editor-modal" onSubmit={async event => { event.preventDefault(); if (!canSave) return; setSaving(true); await onSave({ ...form, title: form.title.trim(), location: form.location.trim() }); setSaving(false) }}><div className="modal-heading"><div><span className="eyebrow">{value ? 'EDIT MEMORY' : 'NEW MEMORY'}</span><h2>{value ? '编辑旅行站点' : '记录一段新旅程'}</h2></div><button type="button" className="close-detail" onClick={onCancel}><X size={19} /></button></div><div className="form-grid"><label>标题<input value={form.title} onChange={event => update('title', event.target.value)} placeholder="例如：京都的秋日" /></label><label>地点<input value={form.location} onChange={event => update('location', event.target.value)} placeholder="例如：日本 · 京都" /></label><label>日期<input type="date" value={form.visitedAt} onChange={event => update('visitedAt', event.target.value)} /></label><label className="full">一句话介绍<textarea value={form.description} onChange={event => update('description', event.target.value)} rows={3} placeholder="写下你们最想记住的片段…" /></label></div><div className="photo-field"><div className="photo-field-heading"><label>旅行照片 <span>（需要 6–9 张）</span></label><small>{form.photos.length}/9</small></div><div className="photo-grid">{form.photos.map((photo, index) => <div className="photo-thumb" key={`${photo}-${index}`}><img src={photo} alt={`预览 ${index + 1}`} /><button type="button" onClick={() => update('photos', form.photos.filter((_, photoIndex) => photoIndex !== index))}><X size={13} /></button></div>)}{form.photos.length < 9 && <label className="upload-tile"><ImagePlus size={19} /><span>上传图片</span><input type="file" accept="image/*" multiple onChange={event => onFiles(event.target.files)} /></label>}</div><div className="url-add"><input value={photoUrl} onChange={event => setPhotoUrl(event.target.value)} placeholder="或粘贴图片 URL" /><button type="button" onClick={addPhoto} disabled={!photoUrl.trim() || form.photos.length >= 9}><Plus size={16} /> 添加</button></div></div><div className="modal-footer"><span className={form.photos.length >= 6 ? 'valid' : 'invalid'}>{form.photos.length >= 6 ? '✓ 可以保存' : `还需要 ${6 - form.photos.length} 张照片`}</span><div><button type="button" className="secondary-button" onClick={onCancel}>取消</button><button type="submit" className="primary-button" disabled={!canSave || saving}>{saving ? '保存中…' : '保存站点'}</button></div></div></form></div>
+  return <div className="modal-backdrop"><form className="editor-modal" onSubmit={async event => { event.preventDefault(); if (!canSave || saving) return; setError(''); setSaving(true); try { await onSave({ ...form, title: form.title.trim(), location: form.location.trim() }) } catch (saveError) { setError(saveError instanceof Error ? saveError.message : '保存站点失败') } finally { setSaving(false) } }}><div className="modal-heading"><div><span className="eyebrow">{value ? 'EDIT MEMORY' : 'NEW MEMORY'}</span><h2>{value ? '编辑旅行站点' : '记录一段新旅程'}</h2></div><button type="button" className="close-detail" onClick={onCancel}><X size={19} /></button></div><div className="form-grid"><label>标题<input value={form.title} onChange={event => update('title', event.target.value)} placeholder="例如：京都的秋日" /></label><label>地点<input value={form.location} onChange={event => update('location', event.target.value)} placeholder="例如：日本 · 京都" /></label><label>日期<LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={zhCN}><DatePicker value={parseVisitedDate(form.visitedAt)} onChange={next => update('visitedAt', next && isValid(next) ? format(next, 'yyyy-MM-dd') : '')} format="yyyy-MM-dd" slotProps={{ textField: { size: 'small' } }} sx={{ '& .MuiInputBase-root': { background: '#0b1029', color: '#f1f2ff', borderRadius: '4px' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#303961' }, '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#59659a' }, '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#7f8bef' }, '& .MuiInputBase-input': { padding: '11px 12px', fontSize: '13px', fontFamily: 'inherit', color: '#f1f2ff' }, '& .MuiSvgIcon-root': { color: '#9ba5cc' } }} /></LocalizationProvider></label><label className="full">一句话介绍<textarea value={form.description} onChange={event => update('description', event.target.value)} rows={3} placeholder="写下你们最想记住的片段…" /></label></div><div className="photo-field"><div className="photo-field-heading"><label>旅行照片 <span>（需要 1–10 张）</span></label><small>{form.photos.length}/{MAX_PHOTOS}</small></div><div className="photo-grid">{form.photos.map((photo, index) => <div className="photo-thumb" key={`${photo}-${index}`}><img src={photo} alt={`预览 ${index + 1}`} /><button type="button" onClick={() => update('photos', form.photos.filter((_, photoIndex) => photoIndex !== index))}><X size={13} /></button></div>)}{form.photos.length < MAX_PHOTOS && <label className="upload-tile"><ImagePlus size={19} /><span>批量上传</span><input type="file" accept="image/*" multiple onChange={event => onFiles(event.target.files)} /></label>}</div><div className="url-add"><input value={photoUrl} onChange={event => setPhotoUrl(event.target.value)} placeholder="或粘贴图片 URL" /><button type="button" onClick={addPhoto} disabled={!photoUrl.trim() || form.photos.length >= MAX_PHOTOS}><Plus size={16} /> 添加</button></div></div><div className="modal-footer"><span className={form.photos.length >= MIN_PHOTOS ? 'valid' : 'invalid'}>{form.photos.length >= MIN_PHOTOS ? '✓ 可以保存' : '至少添加 1 张照片'}</span>{error && <span className="invalid save-error">{error}</span>}<div><button type="button" className="secondary-button" onClick={onCancel}>取消</button><button type="submit" className="primary-button" disabled={!canSave || saving}>{saving ? '保存中…' : '保存站点'}</button></div></div></form></div>
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  const source = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error || new Error('图片读取失败'))
+    reader.readAsDataURL(file)
+  })
+  if (!file.type.startsWith('image/') || file.size <= 400_000) return source
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const element = new Image()
+    element.onload = () => resolve(element)
+    element.onerror = () => reject(new Error('图片解析失败'))
+    element.src = source
+  })
+  const scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.72)
 }

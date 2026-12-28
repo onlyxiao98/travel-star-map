@@ -1,24 +1,26 @@
 # 我们去过的地方 · Travel Star Map
 
-一个 React + Cloudflare Worker + MongoDB 的旅行记忆星图。主界面以星空地图展示已去过的站点，每个站点支持标题、地点、日期、描述和 6–9 张照片，并支持增删改查。
+一个 React + Cloudflare Worker + MongoDB 的旅行记忆星图。主界面以星空地图展示已去过的站点，每个站点支持标题、地点、日期、描述和 1–10 张照片，并支持批量上传和增删改查。
 
 ## 本地运行
 
-需要 Node.js 20.19+。项目已按 Node.js 20+ 配置，不再兼容 Node.js 16。
+需要 Node.js 20.19+，推荐使用项目的 Node.js 22 配置。本机使用 nvm 时先执行 `nvm use`（如果尚未安装该版本，先执行 `nvm install`）。
 
 ```bash
+cp .dev.vars.example .dev.vars
+# 编辑 .dev.vars，填入可访问的 MongoDB 连接字符串
 npm install
 npm run dev
 ```
 
-打开 `http://localhost:5173`。没有配置 MongoDB 时，应用会自动使用浏览器 `localStorage`，内置 3 个演示站点，可以直接体验所有页面和 CRUD 操作。
+打开 `http://localhost:5173`。`npm run dev` 会同时启动前端和 Worker API；请确保 5173 和 8787 端口没有被其他进程占用。所有站点的读取、新增、修改和删除都通过 API 访问 MongoDB，不使用浏览器本地数据。
 
-如果要运行 Worker API：
+也可以分别运行前端和 Worker API：
 
 ```bash
-cp .dev.vars.example .dev.vars
-# 编辑 .dev.vars，填入 MongoDB Atlas 连接字符串
 npm run worker:dev
+# 在另一个终端运行：
+npm run dev:client
 ```
 
 Vite 已配置 `/api` 代理到 `http://localhost:8787`。
@@ -28,8 +30,10 @@ Vite 已配置 `/api` 代理到 `http://localhost:8787`。
 复制 `.dev.vars.example` 为 `.dev.vars`：
 
 ```dotenv
-MONGODB_URI=你的_MongoDB_Atlas_连接字符串
+MONGODB_URI=mongodb+srv://你的用户名:你的密码@你的集群.mongodb.net/travel-star-map?retryWrites=true&w=majority
 ```
+
+不要直接使用 `cluster.mongodb.net` 这个示例域名；请在 MongoDB Atlas 的 Connect → Drivers 页面复制真实连接字符串，并替换用户名、密码和集群域名，确保数据库用户和网络访问权限已配置。本地开发也可以使用本机 MongoDB 地址，此时数据保存在本机数据库，而不是远程云端。未配置有效地址时，页面会显示 MongoDB 连接错误。
 
 Worker 使用数据库 `travel-star-map` 和集合 `sites`。照片当前以 URL 或浏览器 Data URL 保存；生产环境建议把图片放到 Cloudflare R2，再把 R2 对象 URL 保存到 `photos` 数组。
 
@@ -75,7 +79,8 @@ WRANGLER_SEND_METRICS=false npm run deploy
 ## 主要命令
 
 ```bash
-npm run dev          # React 本地开发
+npm run dev          # 同时启动 React 和 Worker API
+npm run dev:client   # 仅启动 React
 npm run build        # 类型检查 + 生产构建
 npm run preview      # 预览生产构建
 npm run worker:dev   # 本地 Cloudflare Worker
