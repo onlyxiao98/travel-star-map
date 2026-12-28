@@ -4,25 +4,18 @@ import { createSite, deleteSite, listSites, updateSite } from './api'
 import { DetailCard } from './components/DetailCard'
 import { EmptyState } from './components/EmptyState'
 import { SiteEditor } from './components/SiteEditor'
+import { SiteGlobe } from './components/SiteGlobe'
+import { PhotoPreview } from './components/PhotoPreview'
 import type { SiteInput, TravelSite } from './types'
 import { formatDate } from './utils/date'
 import { deleteDraft } from './utils/draft'
-
-const starPositions = [
-  { left: '18%', top: '24%' },
-  { left: '35%', top: '68%' },
-  { left: '54%', top: '31%' },
-  { left: '69%', top: '57%' },
-  { left: '82%', top: '22%' },
-  { left: '76%', top: '80%' },
-  { left: '27%', top: '46%' },
-]
 
 export default function App() {
   const [sites, setSites] = useState<TravelSite[]>([])
   const [selected, setSelected] = useState<TravelSite | null>(null)
   const [editing, setEditing] = useState<TravelSite | 'new' | null>(null)
   const [query, setQuery] = useState('')
+  const [preview, setPreview] = useState<{ site: TravelSite; index: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [apiError, setApiError] = useState('')
 
@@ -145,10 +138,14 @@ export default function App() {
 
       <section className="map-layout">
         <div className="star-map">
-          <div className="map-glow glow-one" />
-          <div className="map-glow glow-two" />
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
+          <div className="star-dust dust-one" />
+          <div className="star-dust dust-two" />
+          <div className="shooting-star shooting-star-one" />
+          <div className="shooting-star shooting-star-two" />
+          <div className="shooting-star shooting-star-three" />
+          <div className="shooting-star shooting-star-four" />
+          <div className="shooting-star shooting-star-five" />
+          <div className="shooting-star shooting-star-six" />
           <div className="map-label label-top">
             OUR LITTLE UNIVERSE <span>✦</span>
           </div>
@@ -161,28 +158,9 @@ export default function App() {
           {!loading && !apiError && filteredSites.length === 0 && (
             <div className="map-loading">没有找到匹配的目的地</div>
           )}
-          {filteredSites.map((site, index) => {
-            const position = starPositions[index % starPositions.length]
-            return (
-              <button
-                key={site.id}
-                className={`star-node ${selected?.id === site.id ? 'active' : ''}`}
-                style={position}
-                onClick={() => setSelected(site)}
-                aria-label={`查看${site.title}`}
-              >
-                <span className="star-core" />
-                <span className="star-halo" />
-                <span className="star-tooltip">
-                  <b>{site.title}</b>
-                  <small>{site.location}</small>
-                </span>
-              </button>
-            )
-          })}
+          <SiteGlobe sites={filteredSites} selectedId={selected?.id} onSelect={setSelected} />
           <div className="map-legend">
-            <span className="legend-star" /> 已记录的旅程{' '}
-            <span className="legend-line" /> 记忆轨迹
+            <span className="legend-star" /> 每颗星都是一段旅程
           </div>
         </div>
 
@@ -193,6 +171,7 @@ export default function App() {
               onClose={() => setSelected(null)}
               onEdit={() => setEditing(selected)}
               onDelete={() => handleDelete(selected)}
+              onPreview={(index) => setPreview({ site: selected, index })}
             />
           ) : (
             <EmptyState onAdd={() => setEditing('new')} />
@@ -210,25 +189,24 @@ export default function App() {
         </div>
         <div className="site-grid">
           {sites.map((site) => (
-            <button
+            <div
               className={`site-card ${selected?.id === site.id ? 'selected' : ''}`}
               key={site.id}
-              onClick={() => setSelected(site)}
             >
-              <div className="card-image">
+              <button className="card-image" type="button" onClick={() => setPreview({ site, index: 0 })} aria-label={`查看${site.title}的照片`}>
                 <img src={site.photos[0]} alt={site.title} />
                 <span className="card-count">
                   {site.photos.length} <ImagePlus size={13} />
                 </span>
-              </div>
-              <div className="card-copy">
+              </button>
+              <button className="card-copy" type="button" onClick={() => setSelected(site)}>
                 <span className="card-date">{formatDate(site.visitedAt)}</span>
                 <h3>{site.title}</h3>
                 <span className="card-location">
                   <MapPin size={14} /> {site.location}
                 </span>
-              </div>
-            </button>
+              </button>
+            </div>
           ))}
         </div>
       </section>
@@ -238,6 +216,14 @@ export default function App() {
           value={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
           onSave={handleSave}
+        />
+      )}
+      {preview && (
+        <PhotoPreview
+          site={preview.site}
+          index={preview.index}
+          onChange={(index) => setPreview((current) => current && { ...current, index })}
+          onClose={() => setPreview(null)}
         />
       )}
     </main>

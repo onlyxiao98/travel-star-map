@@ -7,11 +7,13 @@ export function DetailCard({
   onClose,
   onEdit,
   onDelete,
+  onPreview,
 }: {
   site: TravelSite
   onClose: () => void
   onEdit: () => void
   onDelete: () => void
+  onPreview: (index: number) => void
 }) {
   return (
     <div className="detail-content">
@@ -42,11 +44,15 @@ export function DetailCard({
       </div>
       <div className="photo-strip">
         {site.photos.slice(0, 6).map((photo, index) => (
-          <img
+          <button
+            type="button"
+            className="photo-preview-trigger"
             key={`${photo}-${index}`}
-            src={photo}
-            alt={`${site.title} ${index + 1}`}
-          />
+            onClick={() => onPreview(index)}
+            aria-label={`查看${site.title}第 ${index + 1} 张照片`}
+          >
+            <img src={photo} alt={`${site.title} ${index + 1}`} />
+          </button>
         ))}
       </div>
     </div>
