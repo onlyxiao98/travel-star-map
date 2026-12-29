@@ -7,6 +7,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
 import { format, isValid } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
 import type { SiteInput, TravelSite } from '../types'
+import { PhotoGrid } from './PhotoGrid'
 import { parseVisitedDate } from '../utils/date'
 import { fileToDataUrl } from '../utils/photo'
 import { deleteDraft, readDraft, writeDraft } from '../utils/draft'
@@ -38,6 +39,7 @@ export function SiteEditor({
           description: value.description,
           visitedAt: value.visitedAt,
           photos: value.photos,
+          coverIndex: value.coverIndex,
         }
       : emptySite,
   )
@@ -104,6 +106,17 @@ export function SiteEditor({
     form.photos.length <= MAX_PHOTOS
   const update = <K extends keyof SiteInput>(key: K, next: SiteInput[K]) =>
     setForm((previous) => ({ ...previous, [key]: next }))
+  const coverIndex = form.coverIndex ?? 0
+  const removePhoto = (index: number) => {
+    let nextCover = coverIndex
+    if (index === coverIndex) nextCover = 0
+    if (index < coverIndex) nextCover--
+    setForm({
+      ...form,
+      photos: form.photos.filter((_, photoIndex) => photoIndex !== index),
+      coverIndex: nextCover,
+    })
+  }
   const addPhoto = () => {
     if (photoUrl.trim() && form.photos.length < MAX_PHOTOS) {
       update('photos', [...form.photos, photoUrl.trim()])
@@ -241,31 +254,22 @@ export function SiteEditor({
         <div className="photo-field">
           <div className="photo-field-heading">
             <label>
-              旅行照片 <span>（需要 1–10 张）</span>
+              旅行照片 <span>（1–10 张）</span>
             </label>
             <small>
               {form.photos.length}/{MAX_PHOTOS}
             </small>
           </div>
-          <div className="photo-grid">
-            {form.photos.map((photo, index) => (
-              <div className="photo-thumb" key={`${photo}-${index}`}>
-                <img src={photo} alt={`预览 ${index + 1}`} />
-                <button
-                  type="button"
-                  onClick={() =>
-                    update(
-                      'photos',
-                      form.photos.filter(
-                        (_, photoIndex) => photoIndex !== index,
-                      ),
-                    )
-                  }
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
+          {form.photos.length > 1 && (
+            <p className="photo-grid-hint">拖动左上角手柄排序，点击照片设为封面</p>
+          )}
+          <PhotoGrid
+            photos={form.photos}
+            coverIndex={coverIndex}
+            onCover={index => update('coverIndex', index)}
+            onRemove={removePhoto}
+            onReorder={(photos, coverIndex) => setForm(previous => ({ ...previous, photos, coverIndex }))}
+          >
             {form.photos.length < MAX_PHOTOS && (
               <label className="upload-tile">
                 <ImagePlus size={19} />
@@ -278,7 +282,7 @@ export function SiteEditor({
                 />
               </label>
             )}
-          </div>
+          </PhotoGrid>
           <div className="url-add">
             <input
               value={photoUrl}

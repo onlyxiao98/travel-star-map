@@ -1,4 +1,4 @@
-import { MongoClient, ObjectId } from 'mongodb'
+import { Binary, MongoClient, ObjectId } from 'mongodb'
 
 type Env = { ASSETS: Fetcher; MONGODB_URI?: string; MONGODB_DB?: string }
 
@@ -16,7 +16,7 @@ function json(data: unknown, status = 200) {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      'Access-Control-Allow-Headers': 'Content-Type, X-Music-Name'
     }
   })
 }
@@ -32,6 +32,7 @@ function validateBody(body: any) {
   if (typeof body.location !== 'string' || !body.location.trim()) return '地点不能为空'
   if (typeof body.visitedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.visitedAt)) return '日期格式必须为 YYYY-MM-DD'
   if (!Array.isArray(body.photos) || body.photos.length < 1 || body.photos.length > 10 || body.photos.some((photo: unknown) => typeof photo !== 'string' || !photo)) return '照片数量必须为 1-10 张'
+  if (body.coverIndex !== undefined && (!Number.isInteger(body.coverIndex) || body.coverIndex < 0 || body.coverIndex >= body.photos.length)) return '请选择有效的封面照片'
   return null
 }
 
@@ -41,7 +42,57 @@ function siteFields(body: any) {
     location: body.location.trim(),
     description: typeof body.description === 'string' ? body.description : '',
     visitedAt: body.visitedAt,
-    photos: body.photos
+    photos: body.photos,
+    coverIndex: body.coverIndex ?? 0
+  }
+}
+
+const MAX_MUSIC_BYTES = 10 * 1024 * 1024
+
+async function handleMusic(request: Request, env: Env, pathname: string): Promise<Response> {
+  const match = pathname.match(/^\/api\/music\/([1-5])(?:\/(audio))?$/)
+  const listing = pathname === '/api/music'
+  if (!listing && !match) return json({ error: 'Not found' }, 404)
+  if ((listing && request.method !== 'GET') || (match?.[2] && request.method !== 'GET') || (match && !match[2] && !['PUT', 'DELETE'].includes(request.method))) return json({ error: 'Method not allowed' }, 405)
+  let bytes: ArrayBuffer | undefined
+  let name = ''
+  const type = request.headers.get('Content-Type') || ''
+  if (request.method === 'PUT') {
+    if (!type.startsWith('audio/')) return json({ error: '请选择音频文件' }, 400)
+    if (Number(request.headers.get('Content-Length')) > MAX_MUSIC_BYTES) return json({ error: '音频不能超过 10 MB' }, 413)
+    try { name = decodeURIComponent(request.headers.get('X-Music-Name') || '') } catch { return json({ error: '文件名无效' }, 400) }
+    if (!name || name.length > 255) return json({ error: '文件名无效' }, 400)
+    bytes = await request.arrayBuffer()
+    if (!bytes.byteLength || bytes.byteLength > MAX_MUSIC_BYTES) return json({ error: '音频大小须在 1 字节至 10 MB 之间' }, 413)
+  }
+  const uri = configuredUri(env)
+  if (!uri) return json({ error: 'MONGODB_URI is missing or still uses the example placeholder' }, 503)
+  const client = new MongoClient(uri)
+  try {
+    await client.connect()
+    const music = client.db(env.MONGODB_DB || 'travel-star-map').collection<{ _id: number; slot: number; name: string; type: string; data: Binary; updatedAt: string }>('music')
+    if (listing) {
+      const tracks = await music.find({}, { projection: { data: 0 } }).sort({ slot: 1 }).toArray()
+      return json(tracks.map(({ slot, name: trackName }) => ({ slot, name: trackName })))
+    }
+    const slot = Number(match![1])
+    if (match![2]) {
+      const track = await music.findOne({ _id: slot })
+      if (!track) return json({ error: '音乐不存在' }, 404)
+      const data = track.data as Binary
+      return new Response(new Uint8Array(data.buffer), { headers: { 'Content-Type': track.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+    }
+    if (request.method === 'DELETE') {
+      await music.deleteOne({ _id: slot })
+      return json({ ok: true })
+    }
+    await music.updateOne({ _id: slot }, { $set: { slot, name, type, data: new Binary(new Uint8Array(bytes!)), updatedAt: new Date().toISOString() } }, { upsert: true })
+    return json({ slot, name })
+  } catch (error) {
+    console.error('MongoDB music error:', error)
+    return json({ error: '音乐数据库操作失败，请检查数据库连接和服务日志' }, 503)
+  } finally {
+    await client.close().catch(() => undefined)
   }
 }
 
@@ -50,6 +101,8 @@ export default {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (request.method === 'OPTIONS') return json({ ok: true })
+
+    if (url.pathname === '/api/music' || url.pathname.startsWith('/api/music/')) return handleMusic(request, env, url.pathname)
 
     const isCollectionRoute = url.pathname === '/api/sites'
     const idMatch = url.pathname.match(/^\/api\/sites\/([^/]+)$/)

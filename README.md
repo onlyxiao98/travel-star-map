@@ -25,6 +25,12 @@ npm run dev:client
 
 Vite 已配置 `/api` 代理到 `http://localhost:8787`。
 
+## 背景音乐
+
+顶部音乐控件提供 5 个云端歌曲位置。选择一个位置后，上传音频即可保存或替换；也可以播放、暂停、切换和删除，播放结束后会按位置顺序循环。单个文件最大 10 MB，实际可播放的格式取决于浏览器。上传并使用有权使用的音频文件。
+
+音乐通过 `/api/music` 和 `/api/music/:slot` 存在 MongoDB 的 `music` 集合，音频通过 `/api/music/:slot/audio` 读取。与站点 API 一样，目前没有登录或权限控制，有访问权限的用户均可更改音乐；请只在可信环境中使用。旧版本保存在浏览器中的音乐不会自动上传。
+
 ## MongoDB Atlas 配置
 
 复制 `.dev.vars.example` 为 `.dev.vars`：
@@ -86,3 +92,8 @@ npm run preview      # 预览生产构建
 npm run worker:dev   # 本地 Cloudflare Worker
 npm run deploy       # 构建并部署 Workers
 ```
+
+## 星图素材与交互
+
+- 地球支持左右拖动、暂停和重置视角。星点代表旅行记忆，沿球面分布，不是目的地的实际经纬度。
+- `src/assets/earth.webp` 为调色、合成后的地球纹理。夜间灯光基于 NASA Earth Observatory 的 Black Marble（[纹理来源](https://github.com/vasturiano/three-globe/blob/master/example/img/earth-night.jpg)），叠加了 [地形纹理](https://github.com/turban/webgl-earth/blob/master/images/elev_bump_4k.jpg) 和 [Natural Earth 陆地数据](https://www.naturalearthdata.com/)。星空和山湖背景为本地程序绘制的静态素材。运行时不依赖地图服务。

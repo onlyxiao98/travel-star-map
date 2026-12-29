@@ -4,10 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#070b1f" />
+    <link rel="icon" href="/src/assets/orbit.svg" />
+    <link rel="stylesheet" href="/src/intro.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&amp;family=Manrope:wght@400;500;600;700;800&amp;family=Noto+Serif+SC:wght@500;600&amp;display=swap" media="print" onload="this.media='all'" />
     <title>我们的旅行星图</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="intro" role="status">
+      <img src="/src/assets/travel-orbit.svg" alt="" width="400" height="300" />
+      <div class="intro-title">我们去过的地方</div>
+      <div class="intro-status">正在点亮旅行星图</div>
+    </div>
+    <div id="root" inert></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

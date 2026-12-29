@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="sea" cx="32%" cy="23%" r="80%">
+      <stop stop-color="#526bae"/>
+      <stop offset=".46" stop-color="#2a407e"/>
+      <stop offset=".92" stop-color="#101838"/>
+      <stop offset="1" stop-color="#292d66"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".45" y2="1">
+      <stop stop-color="#b1fdff"/>
+      <stop offset=".42" stop-color="#90adff"/>
+      <stop offset="1" stop-color="#8d77f9" stop-opacity=".5"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#929aff" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#778bff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="star">
+      <circle r="15" fill="url(#aura)"/>
+      <path d="M0-9 Q1-1 7 0 Q1 1 0 9 Q-1 1-7 0 Q-1-1 0-9" fill="currentColor"/>
+    </g>
+  </defs>
+  <style>
+    .plane { offset-path: path('M55 184 C-14 273 253 191 336 75'); offset-distance: 100%; }
+    @media (prefers-reduced-motion: no-preference) {
+      .compass { transform-origin: 200px 150px; animation: turn 36s linear infinite; }
+      .lights { animation: glow 1.2s ease-in-out alternate infinite; }
+      .plane { animation: fly 1.35s cubic-bezier(.22,.6,.32,1) both; }
+      .route { animation: trace 1.35s cubic-bezier(.22,.6,.32,1) both; }
+    }
+    @keyframes turn { to { transform: rotate(360deg); } }
+    @keyframes glow { from { opacity: .5; } }
+    @keyframes fly { from { offset-distance: 0%; } }
+    @keyframes trace { from { stroke-dashoffset: 1; } }
+  </style>
+  <circle cx="200" cy="150" r="148" fill="url(#aura)"/>
+  <g stroke="#abb9ff" opacity=".42" class="compass">
+    <circle cx="200" cy="150" r="123" stroke-dasharray="1 6.79" stroke-width="3"/>
+    <circle cx="200" cy="150" r="116" stroke-width=".6"/>
+    <circle cx="200" cy="150" r="116" stroke-dasharray="24 158.2" stroke-width="2"/>
+  </g>
+  <path d="M55 184 C128 100 383 10 336 75" stroke="#cfdcff" opacity=".5" stroke-dasharray="3 5"/>
+  <g transform="translate(200 150) rotate(18)">
+    <circle r="91" fill="url(#sea)" stroke="url(#rim)" stroke-width="1.6"/>
+    <g stroke="#b3d7ff" stroke-width=".8" opacity=".32">
+      <ellipse rx="78" ry="91"/>
+      <ellipse rx="45" ry="91"/>
+      <path d="M0-91V91 M-91 0Q0 36 91 0 M-79-45Q0-18 79-45 M-46-78Q0-65 46-78 M-79 45Q0 73 79 45 M-46 78Q0 92 46 78"/>
+    </g>
+  </g>
+  <path d="M55 184 C-14 273 253 191 336 75" stroke="#dedfff" stroke-dasharray="3 5" opacity=".55"/>
+  <path class="route" d="M55 184 C-14 273 253 191 336 75" pathLength="1" stroke="#fff0cc" stroke-width="1.6" stroke-dasharray="1"/>
+  <g class="lights" color="#fff0bf">
+    <use href="#star" x="104" y="217"/>
+    <use href="#star" x="181" y="189"/>
+    <use href="#star" x="271" y="137"/>
+  </g>
+  <g color="#e7f8ff">
+    <use href="#star" x="105" y="71"/>
+    <use href="#star" x="292" y="226"/>
+    <use href="#star" x="224" y="91"/>
+    <circle cx="320" cy="185" r="2" fill="#a6edf4"/>
+    <circle cx="146" cy="47" r="2" fill="#ffdbad"/>
+    <circle cx="63" cy="135" r="1.6" fill="#aae6ff"/>
+  </g>
+  <g class="plane">
+    <circle r="33" fill="url(#aura)"/>
+    <path fill="#f7f9ff" d="M23 0 -18-17 -10 0 -18 17Z"/>
+    <path fill="#95acff" d="M23 0 -10 0 -14 9Z"/>
+    <path fill="#d7e3ff" d="M23 0 -6 5 -18 17Z"/>
+  </g>
+</svg>

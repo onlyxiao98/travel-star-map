@@ -5,6 +5,7 @@ export type TravelSite = {
   description: string
   visitedAt: string
   photos: string[]
+  coverIndex?: number
   createdAt?: string
   updatedAt?: string
 }

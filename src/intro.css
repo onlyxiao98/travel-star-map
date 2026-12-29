@@ -1,0 +1,95 @@
+/* This screen is painted before the application bundle runs. */
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding-bottom: 5vh;
+  color: #f1f3ff;
+  background:
+    radial-gradient(ellipse at 50% 42%, #35438d6b, transparent 53%),
+    radial-gradient(ellipse at 24% 68%, #39236144, transparent 42%),
+    radial-gradient(ellipse at 80% 32%, #17496842, transparent 44%),
+    #070b1f;
+}
+
+#intro::before, #intro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(1.5px at 21px 38px, #dde1ff, transparent),
+    radial-gradient(1px at 77px 79px, #9ca9ff, transparent),
+    radial-gradient(2px at 121px 125px, #acdcff, transparent);
+  background-size: 179px 137px, 91px 103px, 307px 269px;
+  opacity: .45;
+  animation: starlight 2.4s ease-in-out infinite alternate;
+}
+
+#intro::after {
+  background-position: 73px 81px, 35px 13px, 158px 44px;
+  background-size: 263px 199px, 151px 163px, 359px 443px;
+  animation-delay: -2.4s;
+}
+
+#intro img {
+  width: min(400px, 96vw, 75vh);
+  height: auto;
+}
+
+.intro-title {
+  font: 500 clamp(24px, 4vw, 34px)/1.4 'Noto Serif SC', 'Songti SC', serif;
+  letter-spacing: .18em;
+  padding-left: .18em;
+  text-shadow: 0 0 24px #9babff66;
+}
+
+.intro-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  font: 12px/1.6 system-ui, sans-serif;
+  letter-spacing: .2em;
+  color: #afbde7;
+}
+
+.intro-status::before, .intro-status::after {
+  content: '';
+  width: 44px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #a8b5fa);
+}
+
+.intro-status::after { transform: scaleX(-1); }
+
+#root[inert] {
+  height: 100vh;
+  overflow: hidden;
+}
+
+@keyframes starlight {
+  to { opacity: .95; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #root:not([inert]) :is(.hero, .map-layout, .timeline) {
+    animation: reveal-section .65s ease-out backwards;
+  }
+
+  #root:not([inert]) .map-layout { animation-delay: .08s; }
+  #root:not([inert]) .timeline { animation-delay: .16s; }
+
+  @keyframes reveal-section {
+    from { opacity: 0; transform: translateY(14px); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #intro::before, #intro::after { animation: none; }
+}
